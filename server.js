@@ -63,15 +63,6 @@ function verifyMessage(messageId, receiverId) {
   const message = messages.find((item) => item.messageId === messageId && item.receiverId === receiverId);
   if (!message) return { status: "not_found", message: "Message not found" };
 
-  const receiver = userStatus.get(receiverId);
-  if (!receiver?.hasInternet) {
-    return {
-      status: "offline",
-      message: "Please connect to internet to verify message",
-      requiresInternet: true
-    };
-  }
-
   if (message.isDeleted) {
     return {
       status: "deleted",
@@ -80,12 +71,36 @@ function verifyMessage(messageId, receiverId) {
     };
   }
 
+  const receiver = userStatus.get(receiverId);
+  if (!receiver?.hasInternet && message.seenByReceiver) {
+    return {
+      status: "cached",
+      messageId: message.messageId,
+      content: message.content,
+      senderId: message.senderId,
+      timestamp: message.timestamp,
+      seenAt: message.seenAt
+    };
+  }
+
+  if (!receiver?.hasInternet) {
+    return {
+      status: "offline",
+      message: "Please connect to internet to verify message",
+      requiresInternet: true
+    };
+  }
+
+  message.seenByReceiver = true;
+  message.seenAt = message.seenAt || getTimestamp();
+
   return {
     status: "success",
     messageId: message.messageId,
     content: message.content,
     senderId: message.senderId,
-    timestamp: message.timestamp
+    timestamp: message.timestamp,
+    seenAt: message.seenAt
   };
 }
 
@@ -152,6 +167,8 @@ app.post("/api/send-message", (req, res) => {
     content: content.trim(),
     isDeleted: false,
     deletedAt: null,
+    seenByReceiver: false,
+    seenAt: null,
     timestamp: getTimestamp(),
     notificationSaved: true
   };
